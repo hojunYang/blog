@@ -1,5 +1,5 @@
 import { error, json, type RequestHandler } from '@sveltejs/kit';
-import { ensureSameOrigin } from '$lib/server/metrics';
+import { ensureSameOrigin } from '#lib/server/metrics.ts';
 import { changeScore, getScores, renameTeam, resetScores, setScore } from '../scoreboard.server';
 
 export const GET: RequestHandler = async () => {

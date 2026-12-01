@@ -1,7 +1,7 @@
 import { error, json, type RequestHandler } from '@sveltejs/kit';
-import { getPostMetadata } from '$lib/server/posts';
-import { deleteCommentForPost, updateCommentForPost } from '$lib/server/comments';
-import { ensureSameOrigin } from '$lib/server/metrics';
+import { getPostMetadata } from '#lib/server/posts.ts';
+import { deleteCommentForPost, updateCommentForPost } from '#lib/server/comments.ts';
+import { ensureSameOrigin } from '#lib/server/metrics.ts';
 
 function ensurePostExists(postId: string): void {
 	const post = getPostMetadata(postId);
@@ -47,7 +47,7 @@ export const PATCH: RequestHandler = async (event) => {
 		throw error(404, '댓글을 찾을 수 없습니다');
 	}
 	if (result.status === 'db_unavailable') {
-		throw error(503, 'DATABASE_URL이 설정되지 않았습니다');
+		throw error(503, '댓글 데이터베이스에 연결할 수 없습니다');
 	}
 	if (result.status === 'failed') {
 		throw error(500, '댓글 수정 중 오류가 발생했습니다');
@@ -85,7 +85,7 @@ export const DELETE: RequestHandler = async (event) => {
 		throw error(404, '댓글을 찾을 수 없습니다');
 	}
 	if (result.status === 'db_unavailable') {
-		throw error(503, 'DATABASE_URL이 설정되지 않았습니다');
+		throw error(503, '댓글 데이터베이스에 연결할 수 없습니다');
 	}
 	if (result.status === 'failed') {
 		throw error(500, '댓글 삭제 중 오류가 발생했습니다');

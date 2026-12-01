@@ -6,7 +6,7 @@ import { Marked, Renderer } from 'marked';
 import { markedHighlight } from 'marked-highlight';
 import hljs from 'highlight.js';
 import katex from 'katex';
-import type { BlogPost, GraphData, GraphLink, GraphNode, GraphStats } from '$lib/types';
+import type { BlogPost, GraphData, GraphLink, GraphNode, GraphStats } from '#lib/types.ts';
 import type { MarkedExtension, Token, TokenizerAndRendererExtension, Tokens } from 'marked';
 
 // Unlike import.meta.glob, files in this existing post directory are read at

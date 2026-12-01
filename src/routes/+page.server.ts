@@ -1,4 +1,4 @@
-import { buildGraphData, getRecentPosts } from '$lib/server/posts';
+import { buildGraphData, getRecentPosts } from '#lib/server/posts.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async () => {

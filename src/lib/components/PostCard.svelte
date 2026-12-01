@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { BlogPost } from '$lib/types';
+	import type { BlogPost } from '#lib/types.ts';
 
 	interface Props {
 		post: Omit<BlogPost, 'content'>;

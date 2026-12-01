@@ -8,7 +8,7 @@ export const GET: RequestHandler = async () => {
 	let heartbeat: ReturnType<typeof setInterval> | undefined;
 
 	const stream = new ReadableStream<Uint8Array>({
-		async start(controller) {
+		start(controller) {
 			const send = (event: string, data = '') => {
 				try {
 					controller.enqueue(encoder.encode(`event: ${event}\ndata: ${data}\n\n`));
@@ -19,7 +19,7 @@ export const GET: RequestHandler = async () => {
 
 			send('connected');
 			try {
-				unsubscribe = await subscribeToScoreChanges(() => send('scores'));
+				unsubscribe = subscribeToScoreChanges(() => send('scores'));
 			} catch {
 				send('error', 'database connection failed');
 			}

@@ -1,5 +1,6 @@
-import { getPool, withClient } from '$lib/server/db';
-import type { PostComment } from '$lib/types';
+import { compare, hash } from 'bcryptjs';
+import { getDb } from '#lib/server/db.ts';
+import type { PostComment } from '#lib/types.ts';
 
 const AUTHOR_NAME_MAX_LENGTH = 40;
 const CONTENT_MAX_LENGTH = 5000;
@@ -8,12 +9,12 @@ const PASSWORD_MAX_LENGTH = 128;
 type ValidationResult<T> = { ok: true; value: T } | { ok: false; message: string };
 
 type CommentRow = {
-	id: number | string;
+	id: number;
 	post_id: string;
 	author_name: string;
 	content: string;
-	created_at: Date | string;
-	updated_at: Date | string;
+	created_at: string;
+	updated_at: string;
 };
 
 type CreateCommentInput = {
@@ -53,22 +54,14 @@ export type DeleteCommentResult =
 	| { status: 'db_unavailable' }
 	| { status: 'failed' };
 
-function toIsoString(value: Date | string): string {
-	const date = value instanceof Date ? value : new Date(value);
-	if (Number.isNaN(date.getTime())) {
-		return new Date(0).toISOString();
-	}
-	return date.toISOString();
-}
-
 function mapCommentRow(row: CommentRow): PostComment {
 	return {
-		id: Number(row.id),
+		id: row.id,
 		postId: row.post_id,
 		authorName: row.author_name,
 		content: row.content,
-		createdAt: toIsoString(row.created_at),
-		updatedAt: toIsoString(row.updated_at)
+		createdAt: row.created_at,
+		updatedAt: row.updated_at
 	};
 }
 
@@ -182,39 +175,21 @@ function isValidCommentId(commentId: number): boolean {
 	return Number.isInteger(commentId) && commentId > 0;
 }
 
-async function hasActiveComment(postId: string, commentId: number): Promise<boolean> {
-	return withClient(async (client) => {
-		const exists = await client.query(
-			`SELECT 1
-			 FROM post_comments
-			 WHERE id = $1
-			   AND post_id = $2
-			   AND deleted_at IS NULL
-			 LIMIT 1`,
-			[commentId, postId]
-		);
-		return (exists.rowCount ?? 0) > 0;
-	});
+const ACTIVE_COMMENT = 'id = ? AND post_id = ? AND deleted_at IS NULL';
+const COMMENT_COLUMNS = 'id, post_id, author_name, content, created_at, updated_at';
+
+function getPasswordHash(db: ReturnType<typeof getDb>, commentId: number, postId: string) {
+	return db.prepare(`SELECT password_hash FROM post_comments WHERE ${ACTIVE_COMMENT}`)
+		.get(commentId, postId)?.password_hash as string | undefined;
 }
 
 export async function getCommentsForPost(postId: string): Promise<PostComment[]> {
-	if (!getPool()) {
-		return [];
-	}
-
 	try {
-		return await withClient(async (client) => {
-			const res = await client.query<CommentRow>(
-				`SELECT id, post_id, author_name, content, created_at, updated_at
-				 FROM post_comments
-				 WHERE post_id = $1
-				   AND deleted_at IS NULL
-				 ORDER BY created_at DESC, id DESC`,
-				[postId]
-			);
-
-			return res.rows.map(mapCommentRow);
-		});
+		const rows = getDb().prepare(
+			`SELECT ${COMMENT_COLUMNS} FROM post_comments
+			 WHERE post_id = ? AND deleted_at IS NULL ORDER BY created_at DESC, id DESC`
+		).all(postId) as CommentRow[];
+		return rows.map(mapCommentRow);
 	} catch {
 		return [];
 	}
@@ -223,133 +198,75 @@ export async function getCommentsForPost(postId: string): Promise<PostComment[]>
 export async function createCommentForPost(postId: string, raw: unknown): Promise<CreateCommentResult> {
 	const input = validateCreateInput(raw);
 	if (!input.ok) {
-		return {
-			status: 'invalid_input',
-			message: input.message
-		};
+		return { status: 'invalid_input', message: input.message };
 	}
 
-	if (!getPool()) {
-		return { status: 'db_unavailable' };
-	}
-
+	let db: ReturnType<typeof getDb> | undefined;
 	try {
-		const row = await withClient(async (client) => {
-			const res = await client.query<CommentRow>(
-				`INSERT INTO post_comments (post_id, author_name, password_hash, content)
-				 VALUES ($1, $2, crypt($3, gen_salt('bf', 12)), $4)
-				 RETURNING id, post_id, author_name, content, created_at, updated_at`,
-				[postId, input.value.authorName, input.value.password, input.value.content]
-			);
-			return res.rows[0];
-		});
-
-		if (!row) {
-			return { status: 'failed' };
-		}
-
-		return {
-			status: 'created',
-			comment: mapCommentRow(row)
-		};
+		db = getDb();
+		const passwordHash = await hash(input.value.password, 12);
+		const row = db.prepare(
+			`INSERT INTO post_comments (post_id, author_name, password_hash, content)
+			 VALUES (?, ?, ?, ?) RETURNING ${COMMENT_COLUMNS}`
+		).get(postId, input.value.authorName, passwordHash, input.value.content) as CommentRow;
+		return { status: 'created', comment: mapCommentRow(row) };
 	} catch {
-		return { status: 'failed' };
+		return { status: db ? 'failed' : 'db_unavailable' };
 	}
 }
 
 export async function updateCommentForPost(postId: string, commentId: number, raw: unknown): Promise<UpdateCommentResult> {
 	if (!isValidCommentId(commentId)) {
-		return {
-			status: 'invalid_input',
-			message: '잘못된 댓글 ID입니다'
-		};
+		return { status: 'invalid_input', message: '잘못된 댓글 ID입니다' };
 	}
 
 	const input = validateUpdateInput(raw);
 	if (!input.ok) {
-		return {
-			status: 'invalid_input',
-			message: input.message
-		};
+		return { status: 'invalid_input', message: input.message };
 	}
 
-	if (!getPool()) {
-		return { status: 'db_unavailable' };
-	}
-
+	let db: ReturnType<typeof getDb> | undefined;
 	try {
-		const row = await withClient(async (client) => {
-			const res = await client.query<CommentRow>(
-				`UPDATE post_comments
-				 SET content = $3,
-					 updated_at = NOW()
-				 WHERE id = $1
-				   AND post_id = $2
-				   AND deleted_at IS NULL
-				   AND password_hash = crypt($4, password_hash)
-				 RETURNING id, post_id, author_name, content, created_at, updated_at`,
-				[commentId, postId, input.value.content, input.value.password]
-			);
-			return res.rows[0];
-		});
+		db = getDb();
+		const passwordHash = getPasswordHash(db, commentId, postId);
+		if (!passwordHash) return { status: 'not_found' };
+		if (!(await compare(input.value.password, passwordHash))) return { status: 'invalid_password' };
 
-		if (row) {
-			return {
-				status: 'updated',
-				comment: mapCommentRow(row)
-			};
-		}
-
-		const exists = await hasActiveComment(postId, commentId);
-		return { status: exists ? 'invalid_password' : 'not_found' };
+		const row = db.prepare(
+			`UPDATE post_comments SET content = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+			 WHERE ${ACTIVE_COMMENT} AND password_hash = ? RETURNING ${COMMENT_COLUMNS}`
+		).get(input.value.content, commentId, postId, passwordHash) as CommentRow | undefined;
+		return row ? { status: 'updated', comment: mapCommentRow(row) } : { status: 'not_found' };
 	} catch {
-		return { status: 'failed' };
+		return { status: db ? 'failed' : 'db_unavailable' };
 	}
 }
 
 export async function deleteCommentForPost(postId: string, commentId: number, raw: unknown): Promise<DeleteCommentResult> {
 	if (!isValidCommentId(commentId)) {
-		return {
-			status: 'invalid_input',
-			message: '잘못된 댓글 ID입니다'
-		};
+		return { status: 'invalid_input', message: '잘못된 댓글 ID입니다' };
 	}
 
 	const input = validateDeleteInput(raw);
 	if (!input.ok) {
-		return {
-			status: 'invalid_input',
-			message: input.message
-		};
+		return { status: 'invalid_input', message: input.message };
 	}
 
-	if (!getPool()) {
-		return { status: 'db_unavailable' };
-	}
-
+	let db: ReturnType<typeof getDb> | undefined;
 	try {
-		const deleted = await withClient(async (client) => {
-			const res = await client.query(
-				`UPDATE post_comments
-				 SET deleted_at = NOW(),
-					 updated_at = NOW()
-				 WHERE id = $1
-				   AND post_id = $2
-				   AND deleted_at IS NULL
-				   AND password_hash = crypt($3, password_hash)
-				 RETURNING id`,
-				[commentId, postId, input.value.password]
-			);
-			return (res.rowCount ?? 0) > 0;
-		});
+		db = getDb();
+		const passwordHash = getPasswordHash(db, commentId, postId);
+		if (!passwordHash) return { status: 'not_found' };
+		if (!(await compare(input.value.password, passwordHash))) return { status: 'invalid_password' };
 
-		if (deleted) {
-			return { status: 'deleted' };
-		}
-
-		const exists = await hasActiveComment(postId, commentId);
-		return { status: exists ? 'invalid_password' : 'not_found' };
+		const result = db.prepare(
+			`UPDATE post_comments
+			 SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+			     updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+			 WHERE ${ACTIVE_COMMENT} AND password_hash = ?`
+		).run(commentId, postId, passwordHash);
+		return result.changes > 0 ? { status: 'deleted' } : { status: 'not_found' };
 	} catch {
-		return { status: 'failed' };
+		return { status: db ? 'failed' : 'db_unavailable' };
 	}
 }

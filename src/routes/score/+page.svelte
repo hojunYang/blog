@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import Scoreboard from './Scoreboard.svelte';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
-	let scores = $state(data.scores);
+	let scores = $state(untrack(() => data.scores));
 
 	onMount(() => {
 		const refresh = async () => {

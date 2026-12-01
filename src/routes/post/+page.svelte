@@ -1,6 +1,6 @@
 <script lang="ts">
-	import PostCard from '$lib/components/PostCard.svelte';
-	import { getTagColor } from '$lib/tag-colors';
+	import PostCard from '#lib/components/PostCard.svelte';
+	import { getTagColor } from '#lib/tag-colors.ts';
 	import type { PageData } from './$types';
 
 	interface Props {

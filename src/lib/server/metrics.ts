@@ -1,14 +1,14 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import { error, type RequestEvent } from '@sveltejs/kit';
-import { env } from '$env/dynamic/private';
-import { withClient, getPool } from '$lib/server/db';
-import type { MetricEventResult, PostMetrics } from '$lib/types';
+import { VISITOR_HASH_SECRET } from '$app/env/private';
+import { getDb, transaction } from '#lib/server/db.ts';
+import type { MetricEventResult, PostMetrics } from '#lib/types.ts';
 
 const VISITOR_COOKIE_NAME = 'visitor_id';
 const VIEW_WINDOW_HOURS = 24;
 
 function getHashSecret(): string {
-	return env.VISITOR_HASH_SECRET || 'dev-only-secret';
+	return VISITOR_HASH_SECRET;
 }
 
 function hashValue(value: string): string {
@@ -71,36 +71,25 @@ function emptyMetrics(postId: string): PostMetrics {
 	};
 }
 
-async function getMetricsByFingerprint(postId: string, fingerprint: string): Promise<PostMetrics> {
-	if (!getPool()) {
-		return emptyMetrics(postId);
-	}
-
-	return withClient(async (client) => {
-		const metricsRes = await client.query<{
-			likes_count: number;
-			views_count: number;
-		}>('SELECT likes_count, views_count FROM post_metrics WHERE post_id = $1', [postId]);
-
-		const likeRes = await client.query('SELECT 1 FROM post_likes WHERE post_id = $1 AND fingerprint = $2 LIMIT 1', [
-			postId,
-			fingerprint
-		]);
-
-		const metricsRow = metricsRes.rows[0];
-		return {
-			postId,
-			likes: Number(metricsRow?.likes_count ?? 0),
-			views: Number(metricsRow?.views_count ?? 0),
-			likedByMe: (likeRes.rowCount ?? 0) > 0
-		};
-	});
+function getMetricsByFingerprint(postId: string, fingerprint: string): PostMetrics {
+	const db = getDb();
+	const row = db.prepare(
+		`SELECT likes_count, views_count,
+		        EXISTS(SELECT 1 FROM post_likes WHERE post_id = ? AND fingerprint = ?) AS liked_by_me
+		 FROM post_metrics WHERE post_id = ?`
+	).get(postId, fingerprint, postId);
+	return {
+		postId,
+		likes: Number(row?.likes_count ?? 0),
+		views: Number(row?.views_count ?? 0),
+		likedByMe: Boolean(row?.liked_by_me)
+	};
 }
 
 export async function getMetricsForEvent(event: RequestEvent, postId: string): Promise<PostMetrics> {
 	const fingerprint = computeFingerprint(event);
 	try {
-		return await getMetricsByFingerprint(postId, fingerprint);
+		return getMetricsByFingerprint(postId, fingerprint);
 	} catch {
 		return emptyMetrics(postId);
 	}
@@ -109,126 +98,57 @@ export async function getMetricsForEvent(event: RequestEvent, postId: string): P
 export async function recordLikeForEvent(event: RequestEvent, postId: string): Promise<MetricEventResult> {
 	const fingerprint = computeFingerprint(event);
 
-	if (!getPool()) {
-		return {
-			counted: false,
-			metrics: emptyMetrics(postId)
-		};
-	}
-
 	try {
-		const counted = await withClient(async (client) => {
-			await client.query('BEGIN');
-			try {
-				await client.query(
-					'INSERT INTO post_metrics (post_id, likes_count, views_count) VALUES ($1, 0, 0) ON CONFLICT (post_id) DO NOTHING',
-					[postId]
-				);
-
-				// toggle like:
-				// 1) liked -> unlike (delete + decrement)
-				// 2) not liked -> like (insert + increment)
-				const deleted = await client.query(
-					'DELETE FROM post_likes WHERE post_id = $1 AND fingerprint = $2',
-					[postId, fingerprint]
-				);
-
-				let shouldCount = false;
-				if ((deleted.rowCount ?? 0) > 0) {
-					await client.query(
-						'UPDATE post_metrics SET likes_count = GREATEST(likes_count - 1, 0), updated_at = now() WHERE post_id = $1',
-						[postId]
-					);
-					shouldCount = true;
-				} else {
-					const inserted = await client.query(
-						'INSERT INTO post_likes (post_id, fingerprint) VALUES ($1, $2) ON CONFLICT (post_id, fingerprint) DO NOTHING',
-						[postId, fingerprint]
-					);
-					if ((inserted.rowCount ?? 0) > 0) {
-						await client.query(
-							'UPDATE post_metrics SET likes_count = likes_count + 1, updated_at = now() WHERE post_id = $1',
-							[postId]
-						);
-						shouldCount = true;
-					}
-				}
-
-				await client.query('COMMIT');
-				return shouldCount;
-			} catch (e) {
-				await client.query('ROLLBACK');
-				throw e;
+		const db = getDb();
+		return transaction(db, () => {
+			const deleted = db.prepare('DELETE FROM post_likes WHERE post_id = ? AND fingerprint = ?')
+				.run(postId, fingerprint);
+			const wasLiked = deleted.changes > 0;
+			if (!wasLiked) {
+				db.prepare('INSERT INTO post_likes (post_id, fingerprint) VALUES (?, ?)')
+					.run(postId, fingerprint);
 			}
-		});
 
-		const metrics = await getMetricsByFingerprint(postId, fingerprint);
-		return { counted, metrics };
+			db.prepare('INSERT INTO post_metrics (post_id) VALUES (?) ON CONFLICT (post_id) DO NOTHING')
+				.run(postId);
+			db.prepare(
+				`UPDATE post_metrics SET likes_count = max(likes_count + ?, 0),
+				        updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+				 WHERE post_id = ?`
+			).run(wasLiked ? -1 : 1, postId);
+			return { counted: true, metrics: getMetricsByFingerprint(postId, fingerprint) };
+		});
 	} catch {
-		return {
-			counted: false,
-			metrics: emptyMetrics(postId)
-		};
+		return { counted: false, metrics: emptyMetrics(postId) };
 	}
 }
 
 export async function recordViewForEvent(event: RequestEvent, postId: string): Promise<MetricEventResult> {
 	const fingerprint = computeFingerprint(event);
 
-	if (!getPool()) {
-		return {
-			counted: false,
-			metrics: emptyMetrics(postId)
-		};
-	}
-
 	try {
-		const counted = await withClient(async (client) => {
-			await client.query('BEGIN');
-			try {
-				await client.query(
-					'INSERT INTO post_metrics (post_id, likes_count, views_count) VALUES ($1, 0, 0) ON CONFLICT (post_id) DO NOTHING',
-					[postId]
-				);
-
-				const windowRes = await client.query(
-					`INSERT INTO post_view_windows (post_id, fingerprint, last_viewed_at)
-					 VALUES ($1, $2, now())
-					 ON CONFLICT (post_id, fingerprint)
-					 DO UPDATE SET last_viewed_at = EXCLUDED.last_viewed_at
-					 WHERE post_view_windows.last_viewed_at < now() - interval '${VIEW_WINDOW_HOURS} hours'
-					 RETURNING 1`,
-					[postId, fingerprint]
-				);
-
-				const shouldCount = (windowRes.rowCount ?? 0) > 0;
-				if (shouldCount) {
-					await client.query(
-						'UPDATE post_metrics SET views_count = views_count + 1, updated_at = now() WHERE post_id = $1',
-						[postId]
-					);
-				}
-
-				await client.query('COMMIT');
-				return shouldCount;
-			} catch (e) {
-				await client.query('ROLLBACK');
-				throw e;
+		const db = getDb();
+		return transaction(db, () => {
+			const view = db.prepare(
+				`INSERT INTO post_view_windows (post_id, fingerprint, last_viewed_at)
+				 VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+				 ON CONFLICT (post_id, fingerprint) DO UPDATE SET last_viewed_at = excluded.last_viewed_at
+				 WHERE julianday(last_viewed_at) < julianday('now', ?)`
+			).run(postId, fingerprint, `-${VIEW_WINDOW_HOURS} hours`);
+			const counted = view.changes > 0;
+			if (counted) {
+				db.prepare(
+					`INSERT INTO post_metrics (post_id, views_count) VALUES (?, 1)
+					 ON CONFLICT (post_id) DO UPDATE SET
+					     views_count = views_count + 1, updated_at = excluded.updated_at`
+				).run(postId);
 			}
+			return {
+				counted,
+				metrics: { ...getMetricsByFingerprint(postId, fingerprint), viewCountedThisRequest: counted }
+			};
 		});
-
-		const metrics = await getMetricsByFingerprint(postId, fingerprint);
-		return {
-			counted,
-			metrics: {
-				...metrics,
-				viewCountedThisRequest: counted
-			}
-		};
 	} catch {
-		return {
-			counted: false,
-			metrics: emptyMetrics(postId)
-		};
+		return { counted: false, metrics: emptyMetrics(postId) };
 	}
 }

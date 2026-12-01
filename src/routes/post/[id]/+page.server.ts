@@ -1,7 +1,7 @@
 import { error, fail } from '@sveltejs/kit';
-import { getPostById, getPostMetadata, isSecretPost, verifyPostPassword } from '$lib/server/posts';
-import { getCommentsForPost } from '$lib/server/comments';
-import { ensureSameOrigin, getMetricsForEvent } from '$lib/server/metrics';
+import { getPostById, getPostMetadata, isSecretPost, verifyPostPassword } from '#lib/server/posts.ts';
+import { getCommentsForPost } from '#lib/server/comments.ts';
+import { ensureSameOrigin, getMetricsForEvent } from '#lib/server/metrics.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {

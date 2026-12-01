@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import type { MetricEventResult, PostComment, PostMetrics } from '$lib/types';
+	import { onMount, untrack } from 'svelte';
+	import type { MetricEventResult, PostComment, PostMetrics } from '#lib/types.ts';
 	import type { ActionData, PageData } from './$types';
 
 	interface Props {
@@ -23,8 +23,8 @@
 	const initialComments = $derived(actionResult.comments ?? data.comments ?? []);
 	const locked = $derived(Boolean(data.locked || actionResult.locked) && !post);
 	const unlockError = $derived(actionResult.unlockError ?? '');
-	let metrics = $state<PostMetrics | null>((form as UnlockActionResult | undefined)?.metrics ?? data.metrics ?? null);
-	let comments = $state<PostComment[]>((form as UnlockActionResult | undefined)?.comments ?? data.comments ?? []);
+	let metrics = $state<PostMetrics | null>(untrack(() => initialMetrics));
+	let comments = $state<PostComment[]>(untrack(() => initialComments));
 	let likePending = $state(false);
 	let unlockPassword = $state('');
 	let commentAuthorName = $state('');

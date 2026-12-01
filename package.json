@@ -3,6 +3,9 @@
 	"private": true,
 	"version": "1.1.0",
 	"type": "module",
+	"imports": {
+		"#lib/*": "./src/lib/*"
+	},
 	"scripts": {
 		"dev": "vite dev",
 		"build": "vite build",
@@ -12,26 +15,27 @@
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch"
 	},
 	"devDependencies": {
-		"@sveltejs/adapter-auto": "^7.0.0",
-		"@sveltejs/adapter-node": "^5.4.0",
-		"@sveltejs/kit": "^2.48.5",
-		"@sveltejs/vite-plugin-svelte": "^6.2.1",
+		"@sveltejs/adapter-node": "^6.0.6",
+		"@sveltejs/kit": "^3.4.1",
+		"@sveltejs/vite-plugin-svelte": "^7.3.2",
 		"@types/d3": "^7.4.3",
-		"@types/node": "^24.10.1",
-		"@types/pg": "^8.16.0",
-		"svelte": "^5.43.8",
-		"svelte-check": "^4.3.4",
-		"typescript": "^5.9.3",
-		"vite": "^7.2.2"
+		"@types/node": "^26.6.11",
+		"svelte": "^5.59.2",
+		"svelte-check": "^4.7.9",
+		"typescript": "^6.0.3",
+		"vite": "^8.4.0"
 	},
 	"dependencies": {
+		"bcryptjs": "^3.0.3",
 		"d3": "^7.9.0",
 		"force-graph": "^1.51.1",
 		"gray-matter": "^4.0.3",
 		"highlight.js": "^11.11.1",
-		"katex": "^0.17.0",
+		"katex": "^0.19.1",
 		"marked": "^17.0.1",
-		"marked-highlight": "^2.2.3",
-		"pg": "^8.18.0"
+		"marked-highlight": "^2.2.3"
+	},
+	"engines": {
+		"node": "26.x"
 	}
 }

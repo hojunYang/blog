@@ -37,13 +37,9 @@ You can preview the production build with `npm run preview`.
 
 > To deploy your app, you may need to install an [adapter](https://svelte.dev/docs/kit/adapters) for your target environment.
 
-## Metrics setup (likes/views)
+## SQLite storage
 
-The project now supports deduplicated likes/views with Postgres.
-
-1. Copy `.env.example` to `.env` and set `DATABASE_URL`, `VISITOR_HASH_SECRET`.
-2. Run SQL in `sql/metrics.sql` on your Postgres instance.
-3. Start app with `npm run dev`.
+Use Node.js 26. Run `nvm use` from the repository root if you use nvm. The app creates `data/blog.sqlite` on first use and stores likes, views, comments, and scores there. Set `SQLITE_PATH` in the server environment to use a different file on persistent storage. Keep `VISITOR_HASH_SECRET` stable across restarts so deduplicated likes and views still identify the same visitors.
 
 ## Markdown table of contents
 

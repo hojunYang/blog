@@ -2,13 +2,13 @@
 	import { afterNavigate, onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import '../app.css';
-	import '$lib/assets/fira_code.css';
-	import '$lib/assets/fonts.css';
+	import '#lib/assets/fira_code.css';
+	import '#lib/assets/fonts.css';
 	import 'highlight.js/styles/atom-one-dark.css';
 	import 'katex/dist/katex.min.css';
-	import Header from '$lib/components/Header.svelte';
-	// import Footer from '$lib/components/Footer.svelte';
-	import favicon from '$lib/assets/favicon.ico';
+	import Header from '#lib/components/Header.svelte';
+	// import Footer from '#lib/components/Footer.svelte';
+	import favicon from '#lib/assets/favicon.ico';
 
 	let { children } = $props();
 	let isFallbackNavigating = $state(false);

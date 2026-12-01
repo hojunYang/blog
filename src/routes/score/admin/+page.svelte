@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import type { PageData } from './$types';
 	import { TEAM_IDS, type TeamId } from '../teams';
 
 	let { data }: { data: PageData } = $props();
-	let scoreboard = $state(data.scores);
-	let draftScores = $state({ ...data.scores.scores });
+	let scoreboard = $state(untrack(() => data.scores));
+	let draftScores = $state(untrack(() => ({ ...data.scores.scores })));
 	let isSaving = $state(false);
 	let message = $state('');
 

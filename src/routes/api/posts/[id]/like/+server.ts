@@ -1,6 +1,6 @@
 import { error, json, type RequestHandler } from '@sveltejs/kit';
-import { getPostMetadata } from '$lib/server/posts';
-import { ensureSameOrigin, recordLikeForEvent } from '$lib/server/metrics';
+import { getPostMetadata } from '#lib/server/posts.ts';
+import { ensureSameOrigin, recordLikeForEvent } from '#lib/server/metrics.ts';
 
 export const POST: RequestHandler = async (event) => {
 	ensureSameOrigin(event);

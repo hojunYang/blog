@@ -1,7 +1,7 @@
 <script lang="ts">
-	import ObsidianForceGraph from '$lib/components/ObsidianForceGraph.svelte';
-	import PostCard from '$lib/components/PostCard.svelte';
-	import type { GraphData } from '$lib/types';
+	import ObsidianForceGraph from '#lib/components/ObsidianForceGraph.svelte';
+	import PostCard from '#lib/components/PostCard.svelte';
+	import type { GraphData } from '#lib/types.ts';
 	import type { PageData } from './$types';
 
 	interface Props {

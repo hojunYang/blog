@@ -1,6 +1,6 @@
 import { error, json, type RequestHandler } from '@sveltejs/kit';
-import { getPostMetadata } from '$lib/server/posts';
-import { getMetricsForEvent } from '$lib/server/metrics';
+import { getPostMetadata } from '#lib/server/posts.ts';
+import { getMetricsForEvent } from '#lib/server/metrics.ts';
 
 export const GET: RequestHandler = async (event) => {
 	const postId = event.params.id;

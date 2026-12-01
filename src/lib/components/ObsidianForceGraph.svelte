@@ -2,8 +2,8 @@
 	import { goto } from '$app/navigation';
 	import * as d3 from 'd3';
 	import { onMount } from 'svelte';
-	import { getTagColor, normalizeTagKey } from '$lib/tag-colors';
-	import type { GraphData, GraphLink, GraphNode } from '$lib/types';
+	import { getTagColor, normalizeTagKey } from '#lib/tag-colors.ts';
+	import type { GraphData, GraphLink, GraphNode } from '#lib/types.ts';
 
 	interface Props {
 		graphData: GraphData;
